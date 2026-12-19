@@ -35,7 +35,9 @@ Eye breaks run hourly from wake-up until bedtime. A welcome-back reminder at the
 
 Under an hour, the display switches to minutes. Bedtime preparation shows a countdown in seconds. Half an hour after bedtime, a pale red clock appears briefly. One hour after bedtime, it stays until wake-up, hiding while the Mac is locked or asleep.
 
-Short reminders fade after about eight seconds. Triple-click the same mouse button to dismiss them early. **Clicks also reach the underlying app.** The overnight clock cannot be dismissed this way. Use the menu bar to quit.
+Short reminders fade after about eight seconds. To dismiss one early, triple-click the same mouse button or tap Space three times. Both gestures use the macOS double-click interval. Holding Space or using it in a shortcut does not count. **Clicks and spaces still reach the foreground app.** Neither gesture dismisses the overnight clock.
+
+To enable triple Space, click the menu bar battery, open Settings (设置) and choose 启用空格三连按…. Allow 余时 under System Settings → Privacy & Security → Input Monitoring and reopen the app if prompted. The app checks for the gesture only while a short reminder is visible and does not record what you type. Triple-clicking works without this permission.
 
 ## Build from source
 

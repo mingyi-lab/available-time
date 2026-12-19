@@ -1,4 +1,5 @@
 #import "TimeUI.h"
+#import <Carbon/Carbon.h>
 #import <QuartzCore/QuartzCore.h>
 
 NSColor *ATAccent(void) { return [NSColor colorWithSRGBRed:0.31 green:0.57 blue:0.49 alpha:1]; }
@@ -87,12 +88,36 @@ static const NSTimeInterval ATReminderDuration=8;
 @interface ATReminderController ()
 @property NSArray<ATPanel *> *windows;
 @property NSTimer *dismissTimer;
-@property NSInteger clickButton;
-@property NSInteger clicks;
-@property NSTimeInterval lastClick;
+@property NSInteger lastButton;
+@property NSInteger presses;
+@property NSTimeInterval lastPressTime;
 @end
 
-@implementation ATReminderController
+// Mouse buttons are nonnegative. A space press starts its own sequence.
+static const NSInteger ATSpaceButton=-1;
+
+static CGEventRef ATObserveKeyDown(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *context) {
+    if (type==kCGEventKeyDown) {
+        ATReminderController *reminder=(__bridge ATReminderController *)context;
+        [reminder handleKeyDown:[NSEvent eventWithCGEvent:event]];
+    }
+    return event;
+}
+
+@implementation ATReminderController {
+    CFMachPortRef _keyTap;
+}
+
+- (void)startObservingSpace {
+    if (!CGPreflightListenEventAccess()) return;
+    _keyTap=CGEventTapCreate(kCGSessionEventTap,kCGTailAppendEventTap,kCGEventTapOptionListenOnly,
+                             CGEventMaskBit(kCGEventKeyDown),ATObserveKeyDown,(__bridge void *)self);
+    if (!_keyTap) return;
+    CFRunLoopSourceRef source=CFMachPortCreateRunLoopSource(NULL,_keyTap,0);
+    CFRunLoopAddSource(CFRunLoopGetMain(),source,kCFRunLoopCommonModes);
+    CFRelease(source);
+}
+
 - (void)presentDay:(ATDay *)day reason:(NSString *)reason eyeBreak:(BOOL)eyeBreak persistent:(BOOL)persistent {
     [self hide];
     NSString *timeText=day.reminderTime;
@@ -158,6 +183,7 @@ static const NSTimeInterval ATReminderDuration=8;
         if (fade) [panel.contentView.layer addAnimation:fade forKey:@"reminderFade"];
         [panel orderFrontRegardless];
     }
+    [self startObservingSpace];
     __weak ATReminderController *weakSelf=self;
     self.dismissTimer=[NSTimer timerWithTimeInterval:ATReminderDuration repeats:NO block:^(NSTimer *timer) {
         [weakSelf hide];
@@ -198,19 +224,38 @@ static const NSTimeInterval ATReminderDuration=8;
     }
 }
 
-- (void)handleMouseDown:(NSEvent *)event {
+- (void)recordButton:(NSInteger)button at:(NSTimeInterval)time {
     if (self.persistent || !self.windows.count) return;
-    NSTimeInterval gap=event.timestamp-self.lastClick;
-    BOOL consecutive=self.clickButton==event.buttonNumber && gap>=0 && gap<=NSEvent.doubleClickInterval;
-    self.clicks=consecutive ? self.clicks+1 : 1;
-    self.lastClick=event.timestamp;
-    self.clickButton=event.buttonNumber;
-    if (self.clicks==3) [self hide];
+    NSTimeInterval gap=time-self.lastPressTime;
+    BOOL consecutive=self.lastButton==button && gap>=0 && gap<=NSEvent.doubleClickInterval;
+    self.presses=consecutive ? self.presses+1 : 1;
+    self.lastButton=button;
+    self.lastPressTime=time;
+    if (self.presses==3) [self hide];
+}
+
+- (void)handleMouseDown:(NSEvent *)event {
+    [self recordButton:event.buttonNumber at:event.timestamp];
+}
+
+- (void)handleKeyDown:(NSEvent *)event {
+    NSEventModifierFlags modifiers=NSEventModifierFlagShift|NSEventModifierFlagControl|NSEventModifierFlagOption|
+                                  NSEventModifierFlagCommand|NSEventModifierFlagFunction;
+    if (event.keyCode!=kVK_Space || event.isARepeat || (event.modifierFlags & modifiers)) {
+        if (self.lastButton==ATSpaceButton) self.presses=0;
+        return;
+    }
+    [self recordButton:ATSpaceButton at:event.timestamp];
 }
 
 - (void)hide {
+    if (_keyTap) {
+        CFMachPortInvalidate(_keyTap);
+        CFRelease(_keyTap);
+        _keyTap=NULL;
+    }
     _persistent=NO;
-    self.clicks=0;
+    self.presses=0;
     [self.dismissTimer invalidate];
     self.dismissTimer=nil;
     for (ATPanel *panel in self.windows) [panel close];

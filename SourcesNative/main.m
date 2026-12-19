@@ -294,6 +294,15 @@
     NSInteger i=[values indexOfObject:self.preferences[key]]; if (i!=NSNotFound) [p selectItemAtIndex:i];
     [view addSubview:p]; self.controls[key]=p;
 }
+- (void)enableSpaceDismissal:(NSButton *)button {
+    if (CGRequestListenEventAccess()) {
+        button.title=@"空格三连按已启用";
+        button.enabled=NO;
+        return;
+    }
+    NSURL *privacy=[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"];
+    [NSWorkspace.sharedWorkspace openURL:privacy];
+}
 - (void)settings:(id)sender {
     self.editing=YES; self.panel.acceptsKeyboard=YES; [self.controls removeAllObjects];
     NSVisualEffectView *material=ATMaterial(NSMakeSize(380,672));
@@ -321,8 +330,13 @@
     [self check:v key:@"threeHours" title:@"剩余 3 小时" y:472];
     [self check:v key:@"oneHour" title:@"剩余 1 小时" y:499];
     [self check:v key:@"preparationReminder" title:@"进入睡前准备" y:526];
-    ATLabel(v,@"起床后每小时提醒放松双眼。短提示可用鼠标三连击关闭。入睡半小时后报时，满一小时后时钟常驻至起床。",NSMakeRect(24,565,332,38),11,NSColor.secondaryLabelColor,NSFontWeightRegular);
+    ATLabel(v,@"每小时提醒放松双眼。鼠标三连击或连按三次空格可关闭短提示。入睡半小时后报时，满一小时后时钟常驻至起床。",NSMakeRect(24,565,332,48),11,NSColor.secondaryLabelColor,NSFontWeightRegular);
     ATButton(v,@"预览全屏提示",NSMakeRect(20,627,120,30),self,@selector(preview:));
+    BOOL allowed=CGPreflightListenEventAccess();
+    NSButton *space=ATButton(v,allowed ? @"空格三连按已启用" : @"启用空格三连按…",
+                             NSMakeRect(143,627,133,30),self,@selector(enableSpaceDismissal:));
+    space.enabled=!allowed;
+    space.toolTip=@"需要允许余时使用「输入监控」。只在短提示显示时识别连按，不记录输入内容。空格仍会传给前台应用。";
     NSButton *save=ATButton(v,@"保存",NSMakeRect(279,627,81,30),self,@selector(saveSettings:)); save.keyEquivalent=@"\r";
     [self placeContent:material size:material.frame.size]; [self.panel makeKeyAndOrderFront:nil];
     [self event:@"panel.settings" extra:@{}];

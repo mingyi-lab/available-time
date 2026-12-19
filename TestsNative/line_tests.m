@@ -1,4 +1,5 @@
 #import "TimeUI.h"
+#import <Carbon/Carbon.h>
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
 static NSInteger checks=0;
@@ -117,6 +118,46 @@ static void reminderTests(NSDictionary *prefs, NSCalendar *cal, NSString *output
     click(NSEventTypeRightMouseDown,t+3*step);
     check(!reminder.visible,@"three consecutive clicks dismiss the half-hour prompt");
 
+    void (^key)(unsigned short,NSEventModifierFlags,BOOL,NSTimeInterval)=
+    ^(unsigned short code,NSEventModifierFlags flags,BOOL repeat,NSTimeInterval timestamp) {
+        [reminder handleKeyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+            modifierFlags:flags timestamp:timestamp windowNumber:0 context:nil characters:@""
+            charactersIgnoringModifiers:@"" isARepeat:repeat keyCode:code]];
+    };
+    void (^space)(NSTimeInterval)=^(NSTimeInterval timestamp) { key(kVK_Space,0,NO,timestamp); };
+    [reminder showDay:day reason:@"returned" eyeBreak:NO];
+    space(t);
+    check(reminder.visible,@"one space keeps the reminder");
+    space(t+step);
+    check(reminder.visible,@"two spaces keep the reminder");
+    space(t+2*step);
+    check(!reminder.visible && !reminder.diagnostics.count,@"three space presses dismiss every display");
+    [reminder showDay:night reason:@"afterBedtime" eyeBreak:NO];
+    space(t);
+    key(kVK_Space,0,YES,t+step);
+    key(kVK_Space,0,YES,t+2*step);
+    check(reminder.visible,@"holding Space does not dismiss");
+    for (NSInteger i=0;i<3;i++) key(kVK_Space,NSEventModifierFlagCommand,NO,t+i*step);
+    check(reminder.visible,@"shortcuts do not count as space presses");
+    space(t); space(t+step);
+    key(kVK_ANSI_A,0,NO,t+2*step);
+    space(t+3*step);
+    check(reminder.visible,@"typing another key interrupts the sequence");
+    space(t+4*step);
+    t+=NSEvent.doubleClickInterval*3;
+    space(t);
+    check(reminder.visible,@"a late space starts over");
+    space(t+step);
+    click(NSEventTypeLeftMouseDown,t+2*step);
+    space(t+3*step);
+    check(reminder.visible,@"mouse and space presses cannot combine");
+    space(t+4*step);
+    [reminder showDay:day reason:@"eyeBreak" eyeBreak:YES];
+    space(t+5*step);
+    check(reminder.visible,@"a replacement reminder starts with a fresh count");
+    space(t+6*step); space(t+7*step);
+    check(!reminder.visible,@"three spaces dismiss an eye break");
+
     ATDay *(^atTime)(NSString *)=^ATDay *(NSString *time) {
         NSString *stamp=[NSString stringWithFormat:@"2026-10-26T%@+08:00",time];
         return [ATDay at:[[NSISO8601DateFormatter new] dateFromString:stamp] preferences:prefs calendar:cal];
@@ -126,6 +167,8 @@ static void reminderTests(NSDictionary *prefs, NSCalendar *cal, NSString *output
     check(reminder.persistent && [clock.accessibilityLabel isEqual:@"当前时间，00:00:00"],@"clock starts at one hour");
     check(![clock.layer animationForKey:@"reminderFade"] && !clock.window.canBecomeKeyWindow && clock.window.ignoresMouseEvents,@"persistent clock has no fade or input capture");
     for (NSInteger n=0;n<3;n++) click(NSEventTypeLeftMouseDown,t+n*step);
+    for (NSInteger n=0;n<3;n++) space(t+n*step);
+    check(reminder.firstVisibleView==clock && reminder.persistent,@"three spaces cannot dismiss the persistent clock");
     [reminder showDay:night reason:@"preview" eyeBreak:NO];
     check(reminder.firstVisibleView==clock && reminder.persistent,@"dismissal and previews cannot replace the clock");
     for (NSString *time in @[@"00:00:01",@"00:00:59",@"00:01:00",@"00:30:00",@"01:23:45",@"07:59:59"]) {

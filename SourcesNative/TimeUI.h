@@ -22,6 +22,7 @@ NSImage *ATStatusImage(ATDay *day, NSAppearance *appearance);
 @property(readonly) BOOL persistent;
 - (void)updateForDay:(ATDay *)day suspended:(BOOL)suspended;
 - (void)handleMouseDown:(NSEvent *)event;
+- (void)handleKeyDown:(NSEvent *)event;
 - (void)showDay:(ATDay *)day reason:(NSString *)reason eyeBreak:(BOOL)eyeBreak;
 - (void)hide;
 - (NSArray<NSDictionary *> *)diagnostics;
